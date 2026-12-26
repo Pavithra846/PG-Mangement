@@ -3,6 +3,8 @@ import { ComplaintsWorkspace } from './Complaints.tsx'
 import { complaintCounts, dateTime, seedComplaints, type Complaint, type Role } from './complaints'
 import { Badge, card, control, primary, textLink, tones, type Tone } from './ui'
 import { OccupantsWorkspace } from './Occupants.tsx'
+import { RentInvoicesWorkspace } from './RentInvoices.tsx'
+import { ElectricityWorkspace } from './Electricity.tsx'
 
 const icons = {
   logo: 'M3 20h18M5 20V8l7-5 7 5v12M9 20v-5h6v5M9 10h.01M15 10h.01',
@@ -197,23 +199,36 @@ export default function App() {
   const [menu, setMenu] = useState(false)
   const [toast, setToast] = useState('')
   const [complaints, setComplaints] = useState(seedComplaints)
-  const [workspace, setWorkspace] = useState<{ property: string; complaint?: string; token: number } | null>(null)
   const [role, setRole] = useState<Role>('admin')
   const [readNotices, setReadNotices] = useState<Set<string>>(() => new Set())
   const idCounter = useRef(complaints.length)
+  type WorkspacePage = | 'complaints'  | 'occupants'  | 'rent'  | 'electricity'  | 'payments';
+  const [workspace, setWorkspace] = useState<{
+  page: WorkspacePage;
+  property: string;
+  complaint?: string;
+  token: number;
+} | null>(null);
   const openOccupantsPage = (scope = 'all') => {
+  console.log('[openOccupantsPage] called with scope:', scope);
+
   setPanel(null);
   setMenu(false);
   setRole('admin');
 
-  setWorkspace(previous => ({
-    property: scope,
-    complaint: undefined,
-    token: (previous?.token ?? 0) + 1
-  }));
+  setWorkspace(previous => {
+    const next = {
+      page: 'occupants' as const,
+      property: scope,
+      token: (previous?.token ?? 0) + 1,
+    };
+    console.log('[openOccupantsPage] workspace state:', { previous, next });
+    return next;
+  });
 
   window.scrollTo({ top: 0, behavior: 'instant' });
 };
+
   const updateComplaint = useCallback((id: string, update: (c: Complaint) => Complaint) => {
     setComplaints(items => items.map(c => c.id === id ? update(c) : c))
   }, [])
@@ -224,7 +239,12 @@ export default function App() {
   }
   const openComplaintsPage = (scope = 'all', complaint?: string) => {
     setPanel(null); setMenu(false); setRole('admin')
-    setWorkspace(previous => ({ property: scope, complaint, token: (previous?.token ?? 0) + 1 }))
+    setWorkspace(previous => ({
+    page: 'complaints',
+    property: scope,
+    complaint,
+    token: (previous?.token ?? 0) + 1
+  }));
     window.scrollTo({ top: 0, behavior: 'instant' })
   }
   const selected = properties.filter((_, i) => property === 'all' || String(i) === property)
@@ -287,8 +307,16 @@ export default function App() {
       case complaintsLabel: openComplaintsPage(); break
       case 'Rooms & Beds': split(label, bills.filter(b => b.m === 5 && matches(b.prop)).map(b => ({ title: `Room ${b.room}`, subtitle: `${properties[b.prop].name} · ${b.name}`, label: 'Occupied', tone: 'teal', info: [['Property', properties[b.prop].name], ['Occupant', b.name]] })), 'Current room and bed allocation.'); break
       case occupantsLabel: openOccupantsPage(); break
-      case 'Rent & Invoices': split(label, rentQueue, queues[0].description); break
-      case 'Electricity': split(label, [...meters, ...powerQueue], 'Readings awaiting verification and electricity bills with an unpaid balance.'); break
+      case 'Rent & Invoices':
+        setPanel(null)
+        setWorkspace(previous => ({ page: 'rent', property: 'all', token: (previous?.token ?? 0) + 1 }))
+        window.scrollTo({ top: 0, behavior: 'instant' })
+        break
+      case 'Electricity':
+        setPanel(null)
+        setWorkspace(previous => ({ page: 'electricity', property: 'all', token: (previous?.token ?? 0) + 1 }))
+        window.scrollTo({ top: 0, behavior: 'instant' })
+        break
       case 'Payments': split(label, recent, `Sample payment activity · ${dateLabel}`); break
       case 'Checkouts': split(label, checkouts, queues[3].description); break
       case 'Staff & Approvals': split(label, staff, 'Latest sample staff activity for the selected properties.'); break
@@ -324,18 +352,45 @@ export default function App() {
     { label: 'Electricity collected', value: money(powerCollected), sub: dateLabel, tone: 'teal', icon: 'bolt' },
     { label: 'Outstanding payments', value: money(due), sub: 'Rent and electricity due', tone: 'amber', icon: 'clock' },
   ]
-  const complaintsScreen = workspace && <ComplaintsWorkspace key={workspace.token} complaints={complaints} properties={properties.map(p => p.name)} defaultProperty={workspace.property} initialId={workspace.complaint} update={updateComplaint} create={createComplaint} role={role} onRole={setRole} />
-  const occupantsScreen = workspace && (
-  <OccupantsWorkspace
-    key={workspace.token}
-    properties={properties}
-    defaultProperty={workspace.property}
-  />
-);
-  if (workspace && role === 'occupant') return <div className="min-h-dvh">
-    <header className="border-b border-line bg-white"><div className="mx-auto flex min-h-[70px] max-w-[1100px] flex-wrap items-center justify-between gap-2 px-4 py-2 sm:px-6"><Brand /><button className={control} onClick={() => openComplaintsPage(workspace.property)}>Return to admin</button></div></header>
-    <main className="mx-auto max-w-[1100px] space-y-[18px] px-4 pt-5 pb-8 sm:px-6">{complaintsScreen}</main>
-  </div>
+  const complaintsScreen =
+  workspace?.page === 'complaints' && (
+    <ComplaintsWorkspace
+      key={workspace.token}
+      complaints={complaints}
+      properties={properties.map(p => p.name)}
+      defaultProperty={workspace.property}
+      initialId={workspace.complaint}
+      update={updateComplaint}
+      create={createComplaint}
+      role={role}
+      onRole={setRole}
+    />
+  );
+const occupantsScreen =
+  workspace?.page === 'occupants' && (
+    <OccupantsWorkspace
+      key={workspace.token}
+      defaultProperty={workspace.property}
+      properties={properties.map(p => p.name)}
+    />
+  );
+const rentScreen =
+  workspace?.page === 'rent' && (
+    <RentInvoicesWorkspace
+      key={workspace.token}
+      defaultProperty={workspace.property}
+      properties={properties.map(p => p.name)}
+    />
+  );
+const electricityScreen =
+  workspace?.page === 'electricity' && (
+    <ElectricityWorkspace
+      key={workspace.token}
+      defaultProperty={workspace.property}
+      properties={properties.map(p => p.name)}
+    />
+  );
+  
   return <div className="min-h-dvh lg:grid lg:grid-cols-[232px_minmax(0,1fr)]">
     <a href="#main" className="sr-only z-50 rounded bg-white p-3 focus:not-sr-only focus:fixed focus:top-2 focus:left-2">Skip to dashboard</a>
     <aside id="sidebar" className={`${menu ? 'block' : 'hidden'} absolute inset-x-0 top-[70px] z-20 max-h-[calc(100dvh-70px)] overflow-auto border-b border-[#27334b] bg-navy text-white lg:sticky lg:top-0 lg:flex lg:h-dvh lg:max-h-none lg:flex-col lg:border-0`}>
@@ -344,7 +399,7 @@ export default function App() {
         <div className="mx-1 mb-3 flex items-center gap-2.5 rounded-lg border border-[#334059] bg-[#1a2943] px-2.5 py-2"><span className="grid size-8 shrink-0 place-items-center rounded-md bg-[#303d60] text-[#dfddff]"><Icon name="building" size={17} /></span><span className="min-w-0"><span className="block truncate text-sm font-semibold">Aaranya Living</span><span className="block text-xs text-[#c2cce1]">Owner workspace</span></span></div>
         <nav aria-label="Workspace navigation" className="space-y-3">
           {groups.map(group => <div key={group.label}><h2 className="mb-1 px-3 text-xs font-semibold tracking-[0.11em] text-[#aebbd3] uppercase">{group.label}</h2>{group.items.map(([label, icon]) => {
-            const active = label === (workspace ? complaintsLabel : 'Overview')
+            const active = label === (workspace?.page === 'occupants' ? occupantsLabel : workspace?.page === 'complaints' ? complaintsLabel : workspace?.page === 'rent' ? 'Rent & Invoices' : workspace?.page === 'electricity' ? 'Electricity' : 'Overview')
             return <button type="button" key={label} onClick={() => navigate(label)} aria-current={active ? 'page' : undefined} className={`flex min-h-11 w-full items-center gap-2.5 rounded-lg px-3 text-left text-sm font-medium ${active ? 'bg-[#4636bd] text-white' : 'text-[#d1d9ed] hover:bg-[#22324e] hover:text-white'}`}><Icon name={icon} size={17} className="shrink-0" /><span>{label}</span>{label === complaintsLabel && allNewComplaints > 0 && <span className="ml-auto"><Badge tone="amber">{allNewComplaints}<span className="sr-only"> new complaints</span></Badge></span>}</button>
           })}</div>)}
         </nav>
@@ -353,7 +408,7 @@ export default function App() {
     </aside>
     <div className="min-w-0">
       <header className="flex min-h-[70px] items-center justify-between gap-2 border-b border-line bg-white px-4 sm:px-6 xl:px-8">
-        <div className="hidden items-center gap-2.5 text-sm lg:flex"><span className="text-muted">Workspace</span><Icon name="right" size={14} className="text-muted" /><span className="font-semibold">{workspace ? complaintsLabel : 'Overview'}</span></div>
+        <div className="hidden items-center gap-2.5 text-sm lg:flex"><span className="text-muted">Workspace</span><Icon name="right" size={14} className="text-muted" /><span className="font-semibold">{workspace?.page === 'occupants' ? occupantsLabel : workspace?.page === 'complaints' ? complaintsLabel : workspace?.page === 'rent' ? 'Rent & Invoices' : workspace?.page === 'electricity' ? 'Electricity' : 'Overview'}</span></div>
         <div className="flex items-center gap-2 lg:hidden"><button aria-label={menu ? 'Close navigation' : 'Open navigation'} aria-controls="sidebar" aria-expanded={menu} onClick={() => setMenu(v => !v)} className={`${control} size-11 px-0`}><Icon name={menu ? 'close' : 'menu'} /></button><Brand /></div>
         <div className="flex items-center gap-2.5 sm:gap-4">
           <button aria-label={unreadNotices ? `Notifications, ${unreadNotices} unread complaint updates` : 'Notifications'} onClick={showNotifications} className="relative grid size-11 shrink-0 place-items-center rounded-lg border border-line text-muted hover:bg-canvas"><Icon name="bell" size={19} />{unreadNotices > 0 && <span className="absolute top-2.5 right-2.5 size-2 rounded-full border-2 border-white bg-[#6855df]" />}</button>
@@ -361,7 +416,7 @@ export default function App() {
         </div>
       </header>
       <main id="main" className="mx-auto max-w-[1680px] space-y-[18px] px-4 pt-5 pb-8 sm:px-6 xl:px-8">
-        {complaintsScreen ?? <>
+        {complaintsScreen || occupantsScreen || rentScreen || electricityScreen || <>
         <div className="flex flex-wrap items-end justify-between gap-x-5 gap-y-3">
           <div><h1 className="text-[28px] leading-tight font-bold tracking-[-0.045em] sm:text-[32px]">Portfolio overview</h1><p className="mt-1 text-sm text-muted">Track occupancy, collections and daily operations.</p></div>
           <div className="flex w-full flex-wrap gap-2 sm:w-auto">
