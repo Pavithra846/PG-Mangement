@@ -1,0 +1,10 @@
+{
+  "description": "Unable to determine the app’s purpose from the shared link. Provide a summary of the conversation to create an accurate description.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}
