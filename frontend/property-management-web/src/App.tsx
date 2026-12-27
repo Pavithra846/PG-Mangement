@@ -1451,7 +1451,9 @@ export default function App() {
                     ? "Rent & Invoices"
                     : workspace?.page === "electricity"
                       ? "Electricity"
-                      : "Overview"}
+                      : workspace?.page === "Payments"
+                        ? "Payments"
+                        : "Overview"}
             </span>
           </div>
           <div className="flex items-center gap-2 lg:hidden">
