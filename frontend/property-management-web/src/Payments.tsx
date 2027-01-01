@@ -110,8 +110,6 @@ const formatDate = (date: string) =>
     year: "numeric",
   }).format(new Date(`${date}T00:00:00`));
 
-type PaymentsTab = "overview" | "history";
-
 function DetailItem({ label, value }: { label: string; value: string }) {
   return (
     <div className="min-w-0 rounded-lg border border-line p-3">
@@ -134,7 +132,6 @@ export function PaymentsWorkspace({
   defaultProperty = "all",
   properties = defaultProperties,
 }: PaymentsProps) {
-  const [activeTab, setActiveTab] = useState<PaymentsTab>("overview");
   const [selectedPaymentId, setSelectedPaymentId] = useState<string | null>(
     null,
   );
@@ -283,7 +280,7 @@ export function PaymentsWorkspace({
     };
 
     setPayments((items) => [newPayment, ...items]);
-    setActiveTab("history");
+
     closeRecordModal();
   };
   const [historyQuery, setHistoryQuery] = useState("");
@@ -363,39 +360,6 @@ export function PaymentsWorkspace({
 
       <section className={`${card} p-3 sm:p-4`}>
         <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
-          <div
-            role="tablist"
-            aria-label="Payments sections"
-            className="inline-flex rounded-lg border border-line bg-[#f7f8fc] p-1"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === "overview"}
-              onClick={() => setActiveTab("overview")}
-              className={`min-h-10 rounded-md px-4 text-sm font-semibold ${
-                activeTab === "overview"
-                  ? "bg-white text-ink shadow-sm"
-                  : "text-muted hover:text-ink"
-              }`}
-            >
-              Overview
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === "history"}
-              onClick={() => setActiveTab("history")}
-              className={`min-h-10 rounded-md px-4 text-sm font-semibold ${
-                activeTab === "history"
-                  ? "bg-white text-ink shadow-sm"
-                  : "text-muted hover:text-ink"
-              }`}
-            >
-              Payment History
-            </button>
-          </div>
-
           <label className="block w-full text-sm lg:w-[250px]">
             <span className="mb-1.5 block font-semibold">Property</span>
             <select
@@ -414,218 +378,158 @@ export function PaymentsWorkspace({
         </div>
       </section>
 
-      {activeTab === "overview" ? (
-        <div className="space-y-[18px]" role="tabpanel">
-          <section
-            aria-label="Payment summaries"
-            className="grid grid-cols-2 gap-2.5 xl:grid-cols-4"
-          >
-            {overviewMetrics.map(([label, amount, tone]) => (
-              <div key={label} className={`${card} p-4`}>
-                <div className="flex items-start justify-between gap-2">
-                  <span className="text-sm font-semibold text-muted">
-                    {label}
-                  </span>
-                  <span
-                    className={`size-2.5 rounded-full ${
-                      tone === "violet"
-                        ? "bg-[#6252df]"
-                        : tone === "teal"
-                          ? "bg-[#198a72]"
-                          : tone === "red"
-                            ? "bg-[#c94b56]"
-                            : "bg-[#d89b38]"
-                    }`}
-                  />
-                </div>
-                <div className="mt-2 text-[27px] leading-tight font-bold tabular-nums">
-                  {money(amount)}
-                </div>
-              </div>
-            ))}
-          </section>
-
-          <section className={card}>
-            <header className="px-4 py-3 sm:px-5">
-              <h2 className="text-[17px] font-bold">Recent Payment Activity</h2>
-              <p className="text-sm text-muted">
-                Latest payments for the selected property.
-              </p>
-            </header>
-
-            {recentActivity.length > 0 ? (
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[760px] border-collapse text-sm">
-                  <thead className="bg-[#f8f9fc] text-left text-muted">
-                    <tr>
-                      <th className="px-5 py-3 font-semibold">Occupant</th>
-                      <th className="px-4 py-3 font-semibold">Invoice</th>
-                      <th className="px-4 py-3 font-semibold">Date</th>
-                      <th className="px-4 py-3 font-semibold">Method</th>
-                      <th className="px-4 py-3 text-right font-semibold">
-                        Amount
-                      </th>
-                      <th className="px-5 py-3 font-semibold">Status</th>
-                      <th className="px-5 py-3 text-right font-semibold">
-                        Action
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {recentActivity.map((payment) => (
-                      <tr key={payment.id} className="border-t border-line">
-                        <td className="px-5 py-3.5 font-semibold">
-                          {payment.occupant}
-                        </td>
-                        <td className="px-4 py-3.5">{payment.invoice}</td>
-                        <td className="px-4 py-3.5">
-                          {formatDate(payment.date)}
-                        </td>
-                        <td className="px-4 py-3.5">{payment.method}</td>
-                        <td className="px-4 py-3.5 text-right font-semibold tabular-nums">
-                          {money(payment.amount)}
-                        </td>
-                        <td className="px-5 py-3.5">
-                          <Badge tone={activityStatusTone[payment.status]}>
-                            {payment.status}
-                          </Badge>
-                        </td>
-                        <td className="px-5 py-3.5 text-right">
-                          <button
-                            type="button"
-                            className="inline-flex min-h-10 items-center justify-center rounded-md px-2 text-sm font-semibold text-brand hover:bg-[#efecff]"
-                            onClick={() => openPaymentDetails(payment.id)}
-                          >
-                            View
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <p className="px-5 pb-5 text-sm text-muted">
-                No payment activity found for this property.
-              </p>
-            )}
-          </section>
-        </div>
-      ) : (
-        <section className={card} role="tabpanel">
-          <header className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 sm:px-5">
-            <div>
-              <h2 className="text-[17px] font-bold">Payment History</h2>
-              <p className="text-sm text-muted">
-                Search and review payment records.
-              </p>
-            </div>
-            <button
-              type="button"
-              className="inline-flex min-h-11 items-center justify-center rounded-md px-2 text-sm font-semibold text-brand hover:bg-[#efecff]"
-              onClick={clearHistoryFilters}
-            >
-              Clear filters
-            </button>
-          </header>
-
-          <div className="grid grid-cols-1 gap-3 px-4 pb-4 sm:grid-cols-2 lg:grid-cols-4 sm:px-5">
-            <label className="block min-w-0 space-y-1.5 text-sm">
-              <span className="block font-semibold">Search payments</span>
-              <input
-                type="search"
-                className={`${control} w-full justify-start`}
-                placeholder="Occupant, invoice or payment ID"
-                value={historyQuery}
-                onChange={(event) => setHistoryQuery(event.target.value)}
+      <section
+        aria-label="Payment summaries"
+        className="grid grid-cols-2 gap-2.5 xl:grid-cols-4"
+      >
+        {overviewMetrics.map(([label, amount, tone]) => (
+          <div key={label} className={`${card} p-4`}>
+            <div className="flex items-start justify-between gap-2">
+              <span className="text-sm font-semibold text-muted">{label}</span>
+              <span
+                className={`size-2.5 rounded-full ${
+                  tone === "violet"
+                    ? "bg-[#6252df]"
+                    : tone === "teal"
+                      ? "bg-[#198a72]"
+                      : tone === "red"
+                        ? "bg-[#c94b56]"
+                        : "bg-[#d89b38]"
+                }`}
               />
-            </label>
-
-            <label className="block min-w-0 space-y-1.5 text-sm">
-              <span className="block font-semibold">Status</span>
-              <select
-                className={`${control} w-full justify-start`}
-                value={statusFilter}
-                onChange={(event) => setStatusFilter(event.target.value)}
-              >
-                <option value="">All statuses</option>
-                <option value="Completed">Completed</option>
-                <option value="Pending">Pending</option>
-                <option value="Overdue">Overdue</option>
-              </select>
-            </label>
-
-            <label className="block min-w-0 space-y-1.5 text-sm">
-              <span className="block font-semibold">Payment method</span>
-              <select
-                className={`${control} w-full justify-start`}
-                value={methodFilter}
-                onChange={(event) => setMethodFilter(event.target.value)}
-              >
-                <option value="">All methods</option>
-                <option value="Cash">Cash</option>
-                <option value="UPI">UPI</option>
-                <option value="Bank Transfer">Bank Transfer</option>
-              </select>
-            </label>
-
-            <div className="flex items-end">
-              <div className="flex min-h-11 w-full items-center rounded-lg border border-line bg-[#f8f9fc] px-3 text-sm">
-                {filteredHistoryPayments.length}{" "}
-                {filteredHistoryPayments.length === 1 ? "record" : "records"}
-              </div>
+            </div>
+            <div className="mt-2 text-[27px] leading-tight font-bold tabular-nums">
+              {money(amount)}
             </div>
           </div>
+        ))}
+      </section>
 
-          {filteredHistoryPayments.length > 0 ? (
-            <div className="overflow-x-auto border-t border-line">
-              <table className="w-full min-w-[980px] border-collapse text-sm">
-                <thead className="bg-[#f8f9fc] text-left text-muted">
-                  <tr>
-                    <th className="px-5 py-3 font-semibold">Occupant</th>
-                    <th className="px-4 py-3 font-semibold">Invoice</th>
-                    <th className="px-4 py-3 font-semibold">Payment date</th>
-                    <th className="px-4 py-3 text-right font-semibold">
-                      Amount
-                    </th>
-                    <th className="px-4 py-3 font-semibold">Payment method</th>
-                    <th className="px-5 py-3 font-semibold">Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredHistoryPayments.map((payment) => (
-                    <tr key={payment.id} className="border-t border-line">
-                      <td className="px-5 py-3.5">
-                        <div className="font-semibold">{payment.occupant}</div>
-                        <div className="mt-0.5 text-xs text-muted">
-                          {payment.id}
-                        </div>
-                      </td>
-                      <td className="px-4 py-3.5">{payment.invoice}</td>
-                      <td className="px-4 py-3.5">
-                        {formatDate(payment.date)}
-                      </td>
-                      <td className="px-4 py-3.5 text-right font-semibold tabular-nums">
-                        {money(payment.amount)}
-                      </td>
-                      <td className="px-4 py-3.5">{payment.method}</td>
-                      <td className="px-5 py-3.5">
-                        <Badge tone={activityStatusTone[payment.status]}>
-                          {payment.status}
-                        </Badge>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : (
-            <p className="border-t border-line px-5 py-5 text-sm text-muted">
-              No payment records match the selected filters.
-            </p>
-          )}
-        </section>
+      <header className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 sm:px-5">
+        <div>
+          <h2 className="text-[17px] font-bold">Payment History</h2>
+          <p className="text-sm text-muted">
+            Search and review payment records.
+          </p>
+        </div>
+        <button
+          type="button"
+          className="inline-flex min-h-11 items-center justify-center rounded-md px-2 text-sm font-semibold text-brand hover:bg-[#efecff]"
+          onClick={clearHistoryFilters}
+        >
+          Clear filters
+        </button>
+      </header>
+
+      <div className="grid grid-cols-1 gap-3 px-4 pb-4 sm:grid-cols-2 lg:grid-cols-4 sm:px-5">
+        <label className="block min-w-0 space-y-1.5 text-sm">
+          <span className="block font-semibold">Search payments</span>
+          <input
+            type="search"
+            className={`${control} w-full justify-start`}
+            placeholder="Occupant, invoice or payment ID"
+            value={historyQuery}
+            onChange={(event) => setHistoryQuery(event.target.value)}
+          />
+        </label>
+
+        <label className="block min-w-0 space-y-1.5 text-sm">
+          <span className="block font-semibold">Status</span>
+          <select
+            className={`${control} w-full justify-start`}
+            value={statusFilter}
+            onChange={(event) => setStatusFilter(event.target.value)}
+          >
+            <option value="">All statuses</option>
+            <option value="Completed">Completed</option>
+            <option value="Pending">Pending</option>
+            <option value="Overdue">Overdue</option>
+          </select>
+        </label>
+
+        <label className="block min-w-0 space-y-1.5 text-sm">
+          <span className="block font-semibold">Payment method</span>
+          <select
+            className={`${control} w-full justify-start`}
+            value={methodFilter}
+            onChange={(event) => setMethodFilter(event.target.value)}
+          >
+            <option value="">All methods</option>
+            <option value="Cash">Cash</option>
+            <option value="UPI">UPI</option>
+            <option value="Bank Transfer">Bank Transfer</option>
+          </select>
+        </label>
+
+        <div className="flex items-end">
+          <div className="flex min-h-11 w-full items-center rounded-lg border border-line bg-[#f8f9fc] px-3 text-sm">
+            {filteredHistoryPayments.length}{" "}
+            {filteredHistoryPayments.length === 1 ? "record" : "records"}
+          </div>
+        </div>
+      </div>
+
+      {filteredHistoryPayments.length > 0 ? (
+        <div
+          role="region"
+          aria-label="Payment history"
+          tabIndex={0}
+          className="max-w-full overflow-x-auto border-t border-line"
+        >
+          <table className="w-full min-w-[980px] border-collapse text-sm">
+            <thead className="bg-[#f8f9fc] text-left text-muted">
+              <tr>
+                <th className="px-5 py-3 font-semibold">Occupant</th>
+                <th className="px-4 py-3 font-semibold">Invoice</th>
+                <th className="px-4 py-3 font-semibold">Payment date</th>
+                <th className="px-4 py-3 text-right font-semibold">Amount</th>
+                <th className="px-4 py-3 font-semibold">Payment method</th>
+                <th className="px-5 py-3 font-semibold">Status</th>
+                <th className="sticky right-0 border-l border-line bg-[#f8f9fc] px-5 py-3 text-right font-semibold">
+                  Action
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {filteredHistoryPayments.map((payment) => (
+                <tr key={payment.id} className="border-t border-line">
+                  <td className="px-5 py-3.5">
+                    <div className="font-semibold">{payment.occupant}</div>
+                    <div className="mt-0.5 text-xs text-muted">
+                      {payment.id}
+                    </div>
+                  </td>
+                  <td className="px-4 py-3.5">{payment.invoice}</td>
+                  <td className="px-4 py-3.5">{formatDate(payment.date)}</td>
+                  <td className="px-4 py-3.5 text-right font-semibold tabular-nums">
+                    {money(payment.amount)}
+                  </td>
+                  <td className="px-4 py-3.5">{payment.method}</td>
+                  <td className="px-5 py-3.5">
+                    <Badge tone={activityStatusTone[payment.status]}>
+                      {payment.status}
+                    </Badge>
+                  </td>
+                  <td className="sticky right-0 border-l border-line bg-white px-5 py-3.5 text-right">
+                    <button
+                      type="button"
+                      className="inline-flex min-h-10 items-center justify-center rounded-md px-2 text-sm font-semibold text-brand hover:bg-[#efecff]"
+                      onClick={() => openPaymentDetails(payment.id)}
+                    >
+                      View
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <p className="border-t border-line px-5 py-5 text-sm text-muted">
+          No payment records match the selected filters.
+        </p>
       )}
+
       {detailsModal && selectedPayment && (
         <div
           className="fixed inset-0 z-50 flex items-end justify-center bg-[#101b32]/45 p-0 sm:items-center sm:p-4"

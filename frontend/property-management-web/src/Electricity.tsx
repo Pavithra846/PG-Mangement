@@ -2,12 +2,11 @@ import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Badge, card, control, primary, textLink, type Tone } from "./ui";
 
 type RequestStatus =
-  | "Draft"
   | "Requested"
   | "Submitted"
   | "Awaiting Verification"
   | "Verified"
-  | "Rejected / Resubmission Required"
+  | "Resubmission Required"
   | "Overdue"
   | "Cancelled";
 type AllocationStatus = "Allocated" | "Pending" | "Estimated";
@@ -46,6 +45,7 @@ type ReadingRequest = {
   instructions: string;
   status: Exclude<RequestStatus, "Overdue">;
   eligibleOccupants: string[];
+  divisionCount?: number;
   submittedBy?: string;
   submittedAt?: string;
   submittedReading?: number;
@@ -184,7 +184,7 @@ const seedRequests: ReadingRequest[] = [
     previousReading: 1550,
     deadline: "2026-12-15",
     instructions: "Photo must include meter ID.",
-    status: "Rejected / Resubmission Required",
+    status: "Resubmission Required",
     eligibleOccupants: occupantsByRoom["102"],
     submittedBy: "Neha Rao",
     submittedAt: "2026-12-14",
@@ -217,12 +217,11 @@ const seedRequests: ReadingRequest[] = [
 ];
 
 const statusTone: Record<RequestStatus, Tone> = {
-  Draft: "neutral",
   Requested: "blue",
   Submitted: "violet",
   "Awaiting Verification": "amber",
   Verified: "teal",
-  "Rejected / Resubmission Required": "red",
+  "Resubmission Required": "red",
   Overdue: "red",
   Cancelled: "neutral",
 };
@@ -263,11 +262,7 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 const field =
   "min-h-11 w-full min-w-0 rounded-lg border border-line bg-white px-3 text-sm text-ink";
 const effectiveStatus = (r: ReadingRequest): RequestStatus => {
-  if (
-    ["Verified", "Cancelled", "Rejected / Resubmission Required"].includes(
-      r.status,
-    )
-  )
+  if (["Verified", "Cancelled", "Resubmission Required"].includes(r.status))
     return r.status;
   if (r.deadline < isoToday) return "Overdue";
   return r.status;
@@ -531,52 +526,60 @@ export function ElectricityWorkspace({
       r.submittedReading - r.previousReading >
         Math.max(500, r.previousReading * 0.1));
 
-  const verifyRequest = (id: string) => {
+  const verifyRequest = (
+    id: string,
+    currentReading: number,
+    photoPreview: string,
+    eligibleCount: number,
+  ) => {
     const r = requests.find((item) => item.id === id);
-    if (!r || r.submittedReading === undefined) return;
-    if (suspicious(r)) {
+    if (!r) return;
+
+    const updatedRequest = {
+      ...r,
+      submittedReading: currentReading,
+    };
+
+    if (suspicious(updatedRequest)) {
       setError(
         "Suspicious reading requires correction or review before verification.",
       );
       return;
     }
-    const units = r.submittedReading - r.previousReading;
+
+    const units = currentReading - r.previousReading;
     const charge = units * r.tariff;
+
     setRequests((items) =>
       items.map((item) =>
         item.id === id
           ? {
               ...item,
               status: "Verified",
-              verifiedReading: item.submittedReading,
+              submittedReading: currentReading,
+              verifiedReading: currentReading,
+              photoPreview,
+              divisionCount: eligibleCount,
               allocations: item.eligibleOccupants.map((occupant) => ({
                 occupant,
                 room: item.room,
                 period: monthText(item.billingMonth),
-                basis: "Equal share among eligible occupants for the period",
-                amount: item.eligibleOccupants.length
-                  ? charge / item.eligibleOccupants.length
-                  : 0,
+                basis: "Equal share among eligible occupants",
+                amount: eligibleCount > 0 ? charge / eligibleCount : 0,
                 status: "Allocated" as AllocationStatus,
               })),
-              submissions: item.submissions.map((s) =>
-                s.status === "Submitted"
-                  ? { ...s, status: "Verified" as const }
-                  : s,
+              submissions: item.submissions.map((submission) =>
+                submission.status === "Submitted"
+                  ? { ...submission, status: "Verified" as const }
+                  : submission,
               ),
             }
           : item,
       ),
     );
+
     submissionLocks.current.delete(id);
-    setNotifications((items) => [
-      {
-        id: crypto.randomUUID(),
-        time: "Now",
-        text: `Room ${r.room} reading ${id} verified.`,
-      },
-      ...items,
-    ]);
+
     close();
   };
 
@@ -595,7 +598,7 @@ export function ElectricityWorkspace({
         r.id === selected.id
           ? {
               ...r,
-              status: "Rejected / Resubmission Required",
+              status: "Resubmission Required",
               rejectionReason: reason,
               submissions: r.submissions.map((s) =>
                 s.status === "Submitted" ? { ...s, status: "Rejected" } : s,
@@ -617,9 +620,21 @@ export function ElectricityWorkspace({
   };
 
   const reopenRequest = (id: string) => {
+    const reopenedDeadline = new Date();
+    reopenedDeadline.setDate(reopenedDeadline.getDate() + 7);
+
     setRequests((items) =>
-      items.map((r) => (r.id === id ? { ...r, status: "Requested" } : r)),
+      items.map((r) =>
+        r.id === id
+          ? {
+              ...r,
+              status: "Requested",
+              deadline: reopenedDeadline.toISOString().slice(0, 10),
+            }
+          : r,
+      ),
     );
+
     submissionLocks.current.delete(id);
   };
 
@@ -647,6 +662,7 @@ export function ElectricityWorkspace({
           ? {
               ...r,
               submittedReading: corrected,
+              verifiedReading: corrected,
               corrections: [
                 ...r.corrections,
                 {
@@ -770,49 +786,6 @@ export function ElectricityWorkspace({
         ))}
       </section>
 
-      <section className={`${card} p-4 sm:p-5`}>
-        <h2 className="text-[17px] font-bold">In-app notifications</h2>
-        <div className="mt-3 grid gap-2 md:grid-cols-2">
-          {notifications.slice(0, 5).map((n) => (
-            <div key={n.id} className="rounded-lg bg-canvas p-3 text-sm">
-              <strong>{n.text}</strong>
-              <div className="mt-1 text-muted">{n.time}</div>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      <section className={`${card} p-4 sm:p-5`}>
-        <h2 className="text-[17px] font-bold">Eligible room submissions</h2>
-        <p className="mt-1 text-sm text-muted">
-          Simulate an eligible occupant opening a shared room request.
-        </p>
-        <p className="mt-2 text-xs text-muted">
-          Frontend prototype: duplicate-submission protection is simulated with
-          in-memory React state. A backend will require atomic/transactional
-          server-side locking.
-        </p>
-        <div className="mt-3 flex flex-wrap gap-2">
-          {requests
-            .filter((r) =>
-              [
-                "Requested",
-                "Overdue",
-                "Rejected / Resubmission Required",
-              ].includes(effectiveStatus(r)),
-            )
-            .map((r) => (
-              <button
-                key={r.id}
-                className={control}
-                onClick={() => openModal("submission", r.id)}
-              >
-                {r.id} · Room {r.room}
-              </button>
-            ))}
-        </div>
-      </section>
-
       <section className={card}>
         <header className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 sm:px-5">
           <div>
@@ -879,12 +852,11 @@ export function ElectricityWorkspace({
               <option value="">All statuses</option>
               {(
                 [
-                  "Draft",
                   "Requested",
                   "Submitted",
                   "Awaiting Verification",
                   "Verified",
-                  "Rejected / Resubmission Required",
+                  "Resubmission Required",
                   "Overdue",
                   "Cancelled",
                 ] as RequestStatus[]
@@ -908,95 +880,69 @@ export function ElectricityWorkspace({
           tabIndex={0}
           className="max-w-full overflow-x-auto"
         >
-          <table className="w-full min-w-[1380px] border-collapse text-left text-sm">
-            <thead className="border-y border-line bg-canvas text-muted">
-              <tr>
-                {[
-                  "Request",
-                  "Property",
-                  "Room",
-                  "Meter",
-                  "Eligible",
-                  "Billing month",
-                  "Previous",
-                  "Submitted",
-                  "Verified",
-                  "Units",
-                  "Submitted by",
-                  "Status",
-                  "Action",
-                ].map((h) => (
-                  <th
-                    key={h}
-                    className="px-3 py-3 font-semibold whitespace-nowrap first:pl-5 last:sticky last:right-0 last:border-l last:border-line last:bg-canvas"
-                  >
-                    {h}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.map((r) => {
-                const status = effectiveStatus(r);
-                const units =
-                  r.verifiedReading !== undefined
-                    ? r.verifiedReading - r.previousReading
-                    : "—";
-                return (
-                  <tr key={r.id} className="border-b border-line last:border-0">
-                    <th className="px-3 py-2.5 pl-5">{r.id}</th>
-                    <td className="px-3 py-2.5 whitespace-nowrap">
-                      {r.property}
-                    </td>
-                    <td className="px-3 py-2.5">{r.room}</td>
-                    <td className="px-3 py-2.5 whitespace-nowrap">{r.meter}</td>
-                    <td className="px-3 py-2.5">
-                      {r.eligibleOccupants.length}
-                    </td>
-                    <td className="px-3 py-2.5 whitespace-nowrap">
-                      {monthText(r.billingMonth)}
-                    </td>
-                    <td className="px-3 py-2.5">{r.previousReading}</td>
-                    <td className="px-3 py-2.5">
-                      {r.originalSubmittedReading ?? "—"}
-                    </td>
-                    <td className="px-3 py-2.5">{r.verifiedReading ?? "—"}</td>
-                    <td className="px-3 py-2.5">{units}</td>
-                    <td className="px-3 py-2.5 whitespace-nowrap">
-                      {r.submittedBy ?? "—"}
-                    </td>
-                    <td className="px-3 py-2.5">
-                      <Badge tone={statusTone[status]}>{status}</Badge>
-                    </td>
-                    <td className="sticky right-0 border-l border-line bg-white px-2 py-2.5">
-                      <div className="flex gap-1">
-                        <button
-                          className={textLink}
-                          onClick={() => openModal("details", r.id)}
-                        >
-                          View
-                        </button>
-                        {r.status === "Verified" && (
-                          <button
-                            className={textLink}
-                            onClick={() => reopenRequest(r.id)}
-                          >
-                            Reopen
-                          </button>
-                        )}
-                        <button
-                          className={textLink}
-                          onClick={() => cancelRequest(r.id)}
-                        >
-                          Cancel
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+          <div className="grid grid-cols-2 gap-3 px-4 pb-5 sm:px-5 lg:grid-cols-5">
+            {filtered.map((r) => {
+              const status = effectiveStatus(r);
+
+              return (
+                <button
+                  type="button"
+                  key={r.id}
+                  onClick={() => openModal("details", r.id)}
+                  className="rounded-xl border border-line bg-white p-3 text-left shadow-sm transition hover:border-[#6252df] hover:shadow-md"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex size-16 items-center justify-center overflow-hidden rounded-lg bg-canvas">
+                      {r.photoPreview ? (
+                        <img
+                          src={r.photoPreview}
+                          alt={`Meter for room ${r.room}`}
+                          className="h-full w-full object-cover"
+                        />
+                      ) : (
+                        <span className="text-2xl">⚡</span>
+                      )}
+                    </div>
+
+                    <Badge tone={statusTone[status]}>{status}</Badge>
+                  </div>
+
+                  <div className="mt-3 space-y-2 text-sm">
+                    <div className="flex items-center gap-2">
+                      <span>🏠</span>
+                      <span>
+                        <span className="text-muted">Room No</span>
+                        <strong className="block">{r.room}</strong>
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <span>⚡</span>
+                      <span>
+                        <span className="text-muted">Units</span>
+                        <strong className="block">
+                          {r.verifiedReading !== undefined
+                            ? r.verifiedReading - r.previousReading
+                            : r.submittedReading !== undefined
+                              ? r.submittedReading - r.previousReading
+                              : "—"}
+                        </strong>
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="mt-3 flex items-center justify-between border-t border-line pt-3 text-sm">
+                    <div>
+                      <span className="block text-muted">Submitted by</span>
+                      <strong>{r.submittedBy ?? "—"}</strong>
+                    </div>
+
+                    <span>{monthText(r.billingMonth)}</span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
           {!filtered.length && (
             <p className="px-4 py-8 text-center text-sm text-muted">
               No requests match the selected filters.
@@ -1138,21 +1084,6 @@ export function ElectricityWorkspace({
                       className={field}
                     />
                   </Field>
-                  <div className="flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      className={control}
-                      onClick={() => setAiDemo(selected.previousReading + 230)}
-                    >
-                      Run demo AI extraction
-                    </button>
-                    {aiDemo !== undefined && (
-                      <span className="text-sm text-muted">
-                        Demo suggested: <strong>{aiDemo}</strong> (not OCR
-                        verified)
-                      </span>
-                    )}
-                  </div>
                 </>
               )}
               {error && (
@@ -1243,7 +1174,15 @@ export function ElectricityWorkspace({
           {modal === "details" && selected && (
             <RequestDetails
               request={selected}
-              verify={() => verifyRequest(selected.id)}
+              verify={(currentReading, photoPreview, eligibleCount) =>
+                verifyRequest(
+                  selected.id,
+                  currentReading,
+                  photoPreview,
+                  eligibleCount,
+                )
+              }
+              reopen={() => reopenRequest(selected.id)}
               reject={() => openModal("reject", selected.id)}
               correct={() => openModal("correct", selected.id)}
               error={error}
@@ -1399,20 +1338,33 @@ function RequestForm({
 function RequestDetails({
   request,
   verify,
+  reopen,
   reject,
   correct,
   error,
 }: {
   request: ReadingRequest;
-  verify: () => void;
+  verify: (
+    currentReading: number,
+    photoPreview: string,
+    eligibleCount: number,
+  ) => void;
+  reopen: () => void;
   reject: () => void;
   correct: () => void;
   error: string;
 }) {
-  const units =
-    request.submittedReading !== undefined
-      ? request.submittedReading - request.previousReading
-      : undefined;
+  const [currentReading, setCurrentReading] = useState(
+    request.submittedReading ?? request.verifiedReading ?? 0,
+  );
+  const [eligibleCount, setEligibleCount] = useState(
+    request.divisionCount ?? request.eligibleOccupants.length,
+  );
+  const [meterPhoto, setMeterPhoto] = useState(request.photoPreview ?? "");
+  const units = Math.max(0, currentReading - request.previousReading);
+  const isVerified = request.status === "Verified";
+
+  const canReplaceMeterPhoto = !isVerified;
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -1429,19 +1381,112 @@ function RequestDetails({
           {effectiveStatus(request)}
         </Badge>
       </div>
-      {request.photoPreview ? (
-        <img
-          src={request.photoPreview}
-          alt="Uploaded meter"
-          className="max-h-72 w-full rounded-lg border border-line object-contain"
-        />
-      ) : request.photoName ? (
-        <div className="rounded-lg bg-canvas p-3 text-sm">
-          Original uploaded image: <strong>{request.photoName}</strong>
-        </div>
-      ) : (
-        <p className="text-sm text-muted">No photo uploaded.</p>
-      )}
+      <div className="space-y-3">
+        {meterPhoto ? (
+          <img
+            src={meterPhoto}
+            alt="Uploaded meter"
+            className="max-h-72 w-full rounded-lg border border-line object-contain"
+          />
+        ) : request.photoName ? (
+          <div className="rounded-lg bg-canvas p-3 text-sm">
+            Uploaded image: <strong>{request.photoName}</strong>
+          </div>
+        ) : (
+          <div className="rounded-lg bg-canvas p-6 text-center text-sm text-muted">
+            No meter photo uploaded.
+          </div>
+        )}
+
+        {canReplaceMeterPhoto && (
+          <label className="block space-y-1.5 text-sm">
+            <span className="block font-semibold">
+              {meterPhoto ? "Replace meter photo" : "Upload meter photo"}
+            </span>
+            <input
+              type="file"
+              accept="image/*"
+              capture="environment"
+              className={`${field} py-2`}
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                if (file) {
+                  setMeterPhoto(URL.createObjectURL(file));
+                }
+              }}
+            />
+          </label>
+        )}
+
+        {isVerified && (
+          <p className="text-xs text-muted">
+            Meter photo is read-only for this status.
+          </p>
+        )}
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Room Number">
+          <input
+            className={`${field} bg-canvas`}
+            value={request.room}
+            readOnly
+          />
+        </Field>
+
+        <Field label="Previous Record Units">
+          <input
+            type="number"
+            className={`${field} bg-canvas`}
+            value={request.previousReading}
+            readOnly
+          />
+        </Field>
+
+        <Field label="Current Record Units">
+          <input
+            type="number"
+            min="0"
+            className={field}
+            value={currentReading}
+            onChange={(event) => setCurrentReading(Number(event.target.value))}
+          />
+        </Field>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Total Units">
+          <input
+            type="number"
+            className={`${field} bg-canvas`}
+            value={units}
+            readOnly
+          />
+        </Field>
+
+        <Field label="Divide Among Eligible Occupants">
+          <select
+            className={field}
+            value={eligibleCount}
+            onChange={(event) => setEligibleCount(Number(event.target.value))}
+          >
+            {Array.from(
+              { length: Math.max(request.eligibleOccupants.length, 1) },
+              (_, index) => index + 1,
+            ).map((count) => (
+              <option key={count} value={count}>
+                {count}
+              </option>
+            ))}
+          </select>
+        </Field>
+
+        <Field label="Units Per Eligible Occupant">
+          <input
+            className={`${field} bg-canvas`}
+            value={eligibleCount > 0 ? (units / eligibleCount).toFixed(2) : "0"}
+            readOnly
+          />
+        </Field>
+      </div>
       <dl className="grid grid-cols-2 gap-3 rounded-lg bg-canvas p-4 text-sm sm:grid-cols-4">
         {[
           ["Eligible occupants", String(request.eligibleOccupants.length)],
@@ -1519,7 +1564,10 @@ function RequestDetails({
       )}
       {request.status === "Awaiting Verification" && (
         <div className="flex flex-wrap gap-2">
-          <button className={primary} onClick={verify}>
+          <button
+            className={primary}
+            onClick={() => verify(currentReading, meterPhoto, eligibleCount)}
+          >
             Verify reading
           </button>
           <button className={control} onClick={correct}>
@@ -1527,6 +1575,13 @@ function RequestDetails({
           </button>
           <button className={control} onClick={reject}>
             Reject / resubmission
+          </button>
+        </div>
+      )}
+      {request.status === "Verified" && (
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className={control} onClick={reopen}>
+            Reopen
           </button>
         </div>
       )}

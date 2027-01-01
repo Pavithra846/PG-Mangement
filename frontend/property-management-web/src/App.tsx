@@ -20,6 +20,7 @@ import { OccupantsWorkspace } from "./Occupants.tsx";
 import { RentInvoicesWorkspace } from "./RentInvoices.tsx";
 import { ElectricityWorkspace } from "./Electricity.tsx";
 import { PaymentsWorkspace } from "./Payments.tsx";
+import { RoomsWorkspace } from "./rooms.tsx";
 
 const icons = {
   logo: "M3 20h18M5 20V8l7-5 7 5v12M9 20v-5h6v5M9 10h.01M15 10h.01",
@@ -241,7 +242,6 @@ const groups: { label: string; items: [string, IconName][] }[] = [
       ["Rent & Invoices", "receipt"],
       ["Electricity", "bolt"],
       ["Payments", "wallet"],
-      ["Checkouts", "exit"],
       [complaintsLabel, "tool"],
     ],
   },
@@ -801,7 +801,8 @@ export default function App() {
     | "occupants"
     | "rent"
     | "electricity"
-    | "Payments";
+    | "Payments"
+    | "rooms";
   const [workspace, setWorkspace] = useState<{
     page: WorkspacePage;
     property: string;
@@ -973,28 +974,7 @@ export default function App() {
         }))
       : [],
   );
-  const checkouts = properties.flatMap((p, i): Entry[] => {
-    if (!matches(i)) return [];
-    const date = new Date(
-      today.getFullYear(),
-      today.getMonth(),
-      today.getDate() + i + 2,
-    );
-    return [
-      {
-        title: ["Rohan Reddy", "Meera Shah", "Aditi Menon"][i],
-        subtitle: `${p.name} · ${itemDate(date)}`,
-        icon: "exit",
-        tone: "violet",
-        label: "Requested",
-        info: [
-          ["Proposed checkout", itemDate(date)],
-          ["Occupancy", "Active"],
-          ["Settlement", "Not yet finalized"],
-        ],
-      },
-    ];
-  });
+
   const staff = properties.flatMap((p, i): Entry[] =>
     matches(i)
       ? [
@@ -1047,14 +1027,6 @@ export default function App() {
       description:
         "Current readings awaiting admin verification. Suggested values are not verified readings.",
     },
-    {
-      title: "Upcoming checkouts",
-      entries: checkouts,
-      icon: "exit",
-      tone: "violet",
-      description:
-        "Upcoming requests for the selected properties, independent of collection dates.",
-    },
   ];
   const split = (title: string, entries: Entry[], description?: string) =>
     setPanel({ title, entries, description });
@@ -1104,22 +1076,15 @@ export default function App() {
         openComplaintsPage();
         break;
       case "Rooms & Beds":
-        split(
-          label,
-          bills
-            .filter((b) => b.m === 5 && matches(b.prop))
-            .map((b) => ({
-              title: `Room ${b.room}`,
-              subtitle: `${properties[b.prop].name} · ${b.name}`,
-              label: "Occupied",
-              tone: "teal",
-              info: [
-                ["Property", properties[b.prop].name],
-                ["Occupant", b.name],
-              ],
-            })),
-          "Current room and bed allocation.",
-        );
+        setPanel(null);
+        setMenu(false);
+        setRole("admin");
+        setWorkspace((previous) => ({
+          page: "rooms",
+          property: "all",
+          token: (previous?.token ?? 0) + 1,
+        }));
+        window.scrollTo({ top: 0, behavior: "instant" });
         break;
       case occupantsLabel:
         openOccupantsPage();
@@ -1150,9 +1115,6 @@ export default function App() {
           token: (previous?.token ?? 0) + 1,
         }));
         window.scrollTo({ top: 0, behavior: "instant" });
-        break;
-      case "Checkouts":
-        split(label, checkouts, queues[3].description);
         break;
       case "Staff & Approvals":
         split(
@@ -1351,7 +1313,7 @@ export default function App() {
       properties={properties.map((p) => p.name)}
     />
   );
-
+  const roomsScreen = workspace?.page === "rooms" && <RoomsWorkspace />;
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[232px_minmax(0,1fr)]">
       <a
@@ -1400,7 +1362,9 @@ export default function App() {
                             ? "Electricity"
                             : workspace?.page === "Payments"
                               ? "Payments"
-                              : "Overview");
+                              : workspace?.page === "rooms"
+                                ? "Rooms & Beds"
+                                : "Overview");
                   return (
                     <button
                       type="button"
@@ -1525,7 +1489,8 @@ export default function App() {
             occupantsScreen ||
             rentScreen ||
             electricityScreen ||
-            paymentsScreen || (
+            paymentsScreen ||
+            roomsScreen || (
               <>
                 <div className="flex flex-wrap items-end justify-between gap-x-5 gap-y-3">
                   <div>
