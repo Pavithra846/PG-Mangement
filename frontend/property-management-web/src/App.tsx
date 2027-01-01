@@ -1716,35 +1716,6 @@ export default function App() {
                     </div>
                   </section>
                 </div>
-                <section className={`${card} px-5 pt-3.5 pb-2`}>
-                  <div className="flex flex-wrap items-center justify-between gap-x-2">
-                    <div>
-                      <h2 className="text-[17px] font-bold tracking-tight">
-                        Recent staff activity
-                      </h2>
-                      <p className="mt-1 text-sm text-muted">
-                        Latest operations in the selected properties
-                      </p>
-                    </div>
-                    <button
-                      className={textLink}
-                      onClick={() => navigate("Staff & Approvals")}
-                    >
-                      View activity <Icon name="arrow" size={15} />
-                    </button>
-                  </div>
-                  <div className="mt-2">
-                    {staff.map((entry) => (
-                      <EntryRow
-                        key={entry.title}
-                        entry={entry}
-                        onClick={() =>
-                          setPanel({ title: "Activity details", entry })
-                        }
-                      />
-                    ))}
-                  </div>
-                </section>
                 <footer className="flex flex-wrap items-center justify-between gap-x-3 text-sm text-muted">
                   <span>StayLedger · Dashboard prototype with sample data</span>
                   <button className={textLink} onClick={system}>
